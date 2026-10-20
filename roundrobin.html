@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SDG Round Robin Scheduling Simulator</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            color: var(--primary);
+            margin-bottom: 5px;
+        }
+
+        header p {
+            color: var(--text-muted);
+            margin-top: 0;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 10px;
+            padding: 25px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            margin-top: 0;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            border: 1px solid var(--border);
+            padding: 10px;
+            text-align: center;
+        }
+
+        th {
+            background-color: #f1f5f9;
+            font-weight: 600;
+        }
+
+        input[type="number"], input[type="text"] {
+            width: 80px;
+            padding: 6px;
+            text-align: center;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-top: 20px;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--primary-hover);
+        }
+
+        /* Gantt Chart Styles */
+        .gantt-container {
+            display: flex;
+            align-items: center;
+            margin: 20px 0;
+            overflow-x: auto;
+            padding-bottom: 10px;
+        }
+
+        .gantt-block {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 0.9rem;
+            min-width: 50px;
+            height: 50px;
+            border-right: 1px solid #fff;
+            position: relative;
+        }
+
+        .gantt-timeline {
+            display: flex;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 5px;
+        }
+
+        .timeline-marker {
+            min-width: 50px;
+            text-align: left;
+        }
+
+        .metrics-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .metric-box {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .metric-box h3 {
+            margin: 0;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        .metric-box p {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--primary);
+            margin: 5px 0 0 0;
+        }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .comparison-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>SDG Round Robin Scheduler</h1>
+        <p>Smart Municipal Control Centre CPU Scheduling Simulator</p>
+    </header>
+
+    <!-- Configuration Card -->
+    <div class="card">
+        <h2>Process Configuration (Practical Activity 1)</h2>
+        <table id="processTable">
+            <thead>
+                <tr>
+                    <th>Process</th>
+                    <th>Sustainability Service</th>
+                    <th>Arrival Time (ms)</th>
+                    <th>Burst Time (ms)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>P1</strong></td>
+                    <td>Water-quality monitoring</td>
+                    <td><input type="number" class="arr" value="0"></td>
+                    <td><input type="number" class="burst" value="5"></td>
+                </tr>
+                <tr>
+                    <td><strong>P2</strong></td>
+                    <td>Waste-collection scheduling</td>
+                    <td><input type="number" class="arr" value="1"></td>
+                    <td><input type="number" class="burst" value="3"></td>
+                </tr>
+                <tr>
+                    <td><strong>P3</strong></td>
+                    <td>Traffic-pollution analysis</td>
+                    <td><input type="number" class="arr" value="2"></td>
+                    <td><input type="number" class="burst" value="4"></td>
+                </tr>
+                <tr>
+                    <td><strong>P4</strong></td>
+                    <td>Public energy-use monitoring</td>
+                    <td><input type="number" class="arr" value="3"></td>
+                    <td><input type="number" class="burst" value="2"></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="controls">
+            <label for="timeQuantum"><strong>Time Quantum (TQ):</strong></label>
+            <input type="number" id="timeQuantum" value="2" min="1" style="width: 60px;">
+            <button onclick="runSimulation()">Run Single Simulation</button>
+            <button onclick="runComparison()" style="background-color: #0d9488;">Compare TQ = 2 vs TQ = 3</button>
+        </div>
+    </div>
+
+    <!-- Results Card -->
+    <div class="card" id="resultsCard" style="display: none;">
+        <h2>Simulation Results (Time Quantum = <span id="displayTQ">2</span>)</h2>
+        
+        <h3>Gantt Chart Execution Sequence</h3>
+        <div id="ganttChartWrapper">
+            <div class="gantt-container" id="ganttChart"></div>
+            <div class="gantt-timeline" id="ganttTimeline"></div>
+        </div>
+
+        <h3>Performance Metrics</h3>
+        <table id="metricsTable">
+            <thead>
+                <tr>
+                    <th>Process</th>
+                    <th>Arrival Time</th>
+                    <th>Burst Time</th>
+                    <th>Completion Time</th>
+                    <th>Turnaround Time</th>
+                    <th>Waiting Time</th>
+                    <th>Response Time</th>
+                </tr>
+            </thead>
+            <tbody id="metricsBody"></tbody>
+        </table>
+
+        <div class="metrics-summary">
+            <div class="metric-box">
+                <h3>Average Turnaround Time</h3>
+                <p id="avgTat">0 ms</p>
+            </div>
+            <div class="metric-box">
+                <h3>Average Waiting Time</h3>
+                <p id="avgWt">0 ms</p>
+            </div>
+            <div class="metric-box">
+                <h3>Context Switches</h3>
+                <p id="contextSwitches">0</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Comparison Card -->
+    <div class="card" id="comparisonCard" style="display: none;">
+        <h2>Time Quantum Comparison (TQ = 2 vs TQ = 3)</h2>
+        <div class="comparison-grid">
+            <div>
+                <h3>Time Quantum = 2 ms</h3>
+                <div id="compResult2"></div>
+            </div>
+            <div>
+                <h3>Time Quantum = 3 ms</h3>
+                <div id="compResult3"></div>
+            </div>
+        </div>
+        <div id="comparisonAnalysis" style="margin-top: 20px; background: #f1f5f9; padding: 15px; border-radius: 6px;">
+            <h3>Conclusion & Analysis</h3>
+            <p id="analysisText"></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Distinct colors for processes
+    const processColors = {
+        'P1': '#2563eb', // Blue
+        'P2': '#16a34a', // Green
+        'P3': '#9333ea', // Purple
+        'P4': '#ea580c'  // Orange
+    };
+
+    function getInputs() {
+        const rows = document.querySelectorAll('#processTable tbody tr');
+        let processes = [];
+        rows.forEach((row, index) => {
+            processes.push({
+                id: `P${index + 1}`,
+                at: parseInt(row.querySelector('.arr').value),
+                bt: parseInt(row.querySelector('.burst').value)
+            });
+        });
+        return processes;
+    }
+
+    function simulateRoundRobin(processesData, tq) {
+        // Deep copy processes to avoid mutating original references
+        let procs = processesData.map(p => ({
+            id: p.id,
+            at: p.at,
+            bt: p.bt,
+            remainingBt: p.bt,
+            ct: 0,
+            tat: 0,
+            wt: 0,
+            rt: -1
+        }));
+
+        let time = 0;
+        let queue = [];
+        let executionLog = [];
+        let completedCount = 0;
+        let n = procs.length;
+
+        // Sort by arrival time initially
+        procs.sort((a, b) => a.at - b.at);
+
+        // Helper to push newly arrived processes into the queue
+        function checkArrivals(currentTime) {
+            procs.forEach(p => {
+                if (p.at <= currentTime && !queue.includes(p) && p.remainingBt > 0 && !p.inQueue) {
+                    queue.push(p);
+                    p.inQueue = true;
+                }
+            });
+        }
+
+        // Handle edge case if first process arrives > 0
+        let firstArrival = Math.min(...procs.map(p => p.at));
+        if (time < firstArrival) {
+            time = firstArrival;
+        }
+
+        checkArrivals(time);
+
+        // If queue is still empty (e.g., gaps), advance time to next arrival
+        if (queue.length === 0) {
+            let nextProc = procs.find(p => p.remainingBt > 0);
+            if (nextProc) {
+                time = nextProc.at;
+                checkArrivals(time);
+            }
+        }
+
+        let contextSwitches = 0;
+        let lastExecutedProcess = null;
+
+        while (completedCount < n) {
+            if (queue.length === 0) {
+                // CPU idle, jump to next arriving process
+                let remainingProcs = procs.filter(p => p.remainingBt > 0);
+                if (remainingProcs.length === 0) break;
+                let nextAt = Math.min(...remainingProcs.map(p => p.at));
+                time = nextAt;
+                checkArrivals(time);
+            }
+
+            let currentProc = queue.shift();
+            currentProc.inQueue = false;
+
+            // Track context switch
+            if (lastExecutedProcess !== null && lastExecutedProcess !== currentProc.id) {
+                contextSwitches++;
+            }
+            lastExecutedProcess = currentProc.id;
+
+            // Set Response Time if first time executing
+            if (currentProc.rt === -1) {
+                currentProc.rt = time - currentProc.at;
+            }
+
+            // Execute process for min(tq, remainingBt)
+            let execTime = Math.min(tq, currentProc.remainingBt);
+            let startTime = time;
+            time += execTime;
+            currentProc.remainingBt -= execTime;
+
+            // Check for newly arrived processes during this execution window
+            // In standard RR, newly arriving processes are added *after* the currently running process is re-queued if it's not finished.
+            let newlyArrivedDuringExec = [];
+            procs.forEach(p => {
+                if (p.at > startTime && p.at <= time && !p.inQueue && p.remainingBt > 0 && p !== currentProc) {
+                    newlyArrivedDuringExec.push(p);
+                }
+            });
+            // Sort newly arrived by arrival time
+            newlyArrivedDuringExec.sort((a, b) => a.at - b.at);
+
+            executionLog.push({
+                id: currentProc.id,
+                start: startTime,
+                end: time
+            });
+
+            if (currentProc.remainingBt > 0) {
+                // Add newly arrived processes first, then re-queue current process
+                newlyArrivedDuringExec.forEach(p => {
+                    queue.push(p);
+                    p.inQueue = true;
+                });
+                queue.push(currentProc);
+                currentProc.inQueue = true;
+            } else {
+                // Process completed
+                currentProc.ct = time;
+                currentProc.tat = currentProc.ct - currentProc.at;
+                currentProc.wt = currentProc.tat - currentProc.bt;
+                completedCount++;
+
+                // Add newly arrived processes
+                newlyArrivedDuringExec.forEach(p => {
+                    queue.push(p);
+                    p.inQueue = true;
+                });
+            }
+        }
+
+        // Calculate averages
+        let totalTat = procs.reduce((sum, p) => sum + p.tat, 0);
+        let totalWt = procs.reduce((sum, p) => sum + p.wt, 0);
+        let avgTat = (totalTat / n).toFixed(2);
+        let avgWt = (totalWt / n).toFixed(2);
+
+        // Sort results back by ID for neat table display
+        procs.sort((a, b) => parseInt(a.id.slice(1)) - parseInt(b.id.slice(1)));
+
+        return {
+            processes: procs,
+            executionLog,
+            avgTat,
+            avgWt,
+            contextSwitches
+        };
+    }
+
+    function runSimulation() {
+        const tq = parseInt(document.getElementById('timeQuantum').value);
+        const processes = getInputs();
+        const result = simulateRoundRobin(processes, tq);
+
+        document.getElementById('displayTQ').innerText = tq;
+        document.getElementById('resultsCard').style.display = 'block';
+        document.getElementById('comparisonCard').style.display = 'none';
+
+        // Render Gantt Chart
+        let ganttHtml = '';
+        let timelineHtml = `<div class="timeline-marker">0</div>`;
+        
+        result.executionLog.forEach(item => {
+            let width = (item.end - item.start) * 40; // scale factor
+            ganttHtml += `<div class="gantt-block" style="width: ${width}px; background-color: ${processColors[item.id]}">${item.id}</div>`;
+            timelineHtml += `<div class="timeline-marker" style="width: ${width}px; text-align: right;">${item.end}</div>`;
+        });
+
+        document.getElementById('ganttChart').innerHTML = ganttHtml;
+        document.getElementById('ganttTimeline').innerHTML = timelineHtml;
+
+        // Render Metrics Table
+        let tbodyHtml = '';
+        result.processes.forEach(p => {
+            tbodyHtml += `
+                <tr>
+                    <td><strong>${p.id}</strong></td>
+                    <td>${p.at}</td>
+                    <td>${p.bt}</td>
+                    <td>${p.ct}</td>
+                    <td>${p.tat}</td>
+                    <td>${p.wt}</td>
+                    <td>${p.rt}</td>
+                </tr>
+            `;
+        });
+        document.getElementById('metricsBody').innerHTML = tbodyHtml;
+
+        // Render Summary Boxes
+        document.getElementById('avgTat').innerText = `${result.avgTat} ms`;
+        document.getElementById('avgWt').innerText = `${result.avgWt} ms`;
+        document.getElementById('contextSwitches').innerText = result.contextSwitches;
+    }
+
+    function runComparison() {
+        const processes = getInputs();
+        const res2 = simulateRoundRobin(processes, 2);
+        const res3 = simulateRoundRobin(processes, 3);
+
+        document.getElementById('resultsCard').style.display = 'none';
+        document.getElementById('comparisonCard').style.display = 'block';
+
+        function buildMiniResults(res, tq) {
+            let html = `<p><strong>Context Switches:</strong> ${res.contextSwitches} | <strong>Avg Turnaround:</strong> ${res.avgTat} ms | <strong>Avg Waiting:</strong> ${res.avgWt} ms</p>`;
+            html += `<table><thead><tr><th>Proc</th><th>CT</th><th>TAT</th><th>WT</th><th>RT</th></tr></thead><tbody>`;
+            res.processes.forEach(p => {
+                html += `<tr><td>${p.id}</td><td>${p.ct}</td><td>${p.tat}</td><td>${p.wt}</td><td>${p.rt}</td></tr>`;
+            });
+            html += `</tbody></table>`;
+            return html;
+        }
+
+        document.getElementById('compResult2').innerHTML = buildMiniResults(res2, 2);
+        document.getElementById('compResult3').innerHTML = buildMiniResults(res3, 3);
+
+        // Analysis comparison text
+        let analysis = `When comparing **Time Quantum = 2 ms** versus **Time Quantum = 3 ms**:
+        <ul>
+            <li><strong>Context Switches:</strong> TQ=2 results in <strong>${res2.contextSwitches}</strong> context switches, whereas TQ=3 results in <strong>${res3.contextSwitches}</strong> context switches. Lower quantum increases overhead through more frequent context changes.</li>
+            <li><strong>Waiting & Turnaround Time:</strong> TQ=2 gives an average waiting time of ${res2.avgWt} ms, while TQ=3 yields ${res3.avgWt} ms.</li>
+            <li><strong>Fairness & Balance:</strong> A time quantum of <strong>2 ms</strong> gives municipal services (like Water Quality and Traffic Analysis) a finer, more responsive balance of fair CPU access and interactive response times, preventing longer processes from monopolizing the core.</li>
+        </ul>`;
+        document.getElementById('analysisText').innerHTML = analysis;
+    }
+</script>
+
+</body>
+</html>
