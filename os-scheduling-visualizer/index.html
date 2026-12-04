@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OS Scheduling Visualizer</title>
+<style>
+:root{--bg:#fff;--fg:#1d2430;--mut:#667085;--card:#f5f7fa;--bd:#d8dee6;--ac:#2563eb;--ok:#16a34a;--bad:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--fg:#e6e9ee;--mut:#9aa4b2;--card:#1b212a;--bd:#2c3542;--ac:#60a5fa;--ok:#4ade80;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}.sub{color:var(--mut);margin:0 0 14px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--mut)}label input,label select,label textarea{width:100%;margin-top:2px;color:var(--fg)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.err{color:var(--bad);margin-top:8px;min-height:1em}
+.stat{margin:6px 0;font-size:14px}.stat b{color:var(--ac)}
+.scroll{overflow-x:auto}svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:11px system-ui,sans-serif}svg .m{fill:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--bd);padding:4px 8px;text-align:center}
+.seg{stroke:var(--ac);stroke-width:2;fill:none}.jump{stroke-dasharray:5 4;stroke:var(--mut)}
+.new{stroke-dasharray:1;animation:dr .5s ease-out}@keyframes dr{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+rect.new{transform-box:fill-box;transform-origin:left;animation:gr .5s ease-out}@keyframes gr{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+h2{font-size:16px;margin:0 0 6px}.hide{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>OS Scheduling Visualizer</h1>
+<p class="sub">Disk and CPU scheduling, animated. Runs offline - no install needed.</p>
+<div class="tabs"><button id="tD" class="on">Disk scheduling</button><button id="tC">CPU scheduling</button></div>
+
+<section id="disk">
+ <div class="card">
+  <div class="grid">
+   <label>Disk size (cylinders)<input id="size" type="number" value="200"></label>
+   <label>Initial head position<input id="head" type="number" value="50"></label>
+   <label>Direction (SCAN / C-SCAN / LOOK)<select id="dir"><option value="up">Towards higher</option><option value="down">Towards lower</option></select></label>
+   <label>Algorithm shown<select id="dalgo"></select></label>
+  </div>
+  <label style="margin-top:10px">Request queue (space/comma separated)<input id="queue" value="82, 170, 43, 140, 24, 16, 190"></label>
+  <div class="row">
+   <button id="dRun" class="on">Run</button><button id="dSample">Load sample</button>
+   <label style="display:inline"><input id="cj" type="checkbox" checked style="width:auto"> Count C-SCAN return jump</label>
+  </div>
+  <div class="err" id="dErr"></div>
+ </div>
+</section>
+
+<section id="cpu" class="hide">
+ <div class="card">
+  <div class="grid">
+   <label>Algorithm<select id="calgo">
+    <option value="FCFS">FCFS</option><option value="SJF">SJF (non-preemptive)</option><option value="SRTF">SRTF (preemptive SJF)</option>
+    <option value="PRIORITY">Priority (non-preemptive)</option><option value="RR">Round Robin</option></select></label>
+   <label>Time quantum (RR)<input id="quantum" type="number" value="2" min="1"></label>
+  </div>
+  <label style="margin-top:10px">Processes - one per line: ID arrival burst priority (lower number = higher priority)
+   <textarea id="procs" rows="6"></textarea></label>
+  <div class="row"><button id="cRun" class="on">Run</button><button id="cSample">Load sample</button></div>
+  <div class="err" id="cErr"></div>
+ </div>
+</section>
+
+<div class="card">
+ <div class="row" style="margin:0">
+  <button id="prev">&#9664; Prev</button><button id="play">&#9654; Play</button><button id="next">Next &#9654;</button><button id="reset">Reset</button>
+  <label style="display:inline">Speed <select id="speed" style="width:auto"><option value="1200">Slow</option><option value="700" selected>Normal</option><option value="250">Fast</option></select></label>
+ </div>
+ <div class="stat" id="status">Press Run, then Next or Play.</div>
+</div>
+
+<div id="dOut" class="hide">
+ <div class="card"><h2>Seek graph (cylinder vs request order)</h2><div class="stat" id="dInfo"></div><div class="scroll"><div id="graph"></div></div></div>
+ <div class="card"><h2>Comparison - total head movement</h2><div id="bars"></div></div>
+</div>
+<div id="cOut" class="hide">
+ <div class="card"><h2>Gantt chart</h2><div class="scroll"><div id="gantt"></div></div></div>
+ <div class="card"><h2>Metrics</h2><div class="scroll" id="metrics"></div></div>
+</div>
+</main>
+
+<script>
+// ==ALGO-START==
+const DISK_ALGOS = ['FCFS','SSTF','SCAN','C-SCAN','LOOK'];
+
+// Returns the full head path: [{p: cylinder, s: true if a request is served here, jump: true for C-SCAN wrap}]
+function diskPath(algo, size, head, reqs, dir){
+  const max = size - 1, up = dir === 'up';
+  const path = [{p: head, s: false}];
+  const add = (p, s, jump) => path.push({p, s: !!s, jump: !!jump});
+  const asc = [...reqs].sort((a,b)=>a-b);
+  if(algo === 'FCFS'){ reqs.forEach(r => add(r, true)); return path; }
+  if(algo === 'SSTF'){
+    const left = [...reqs]; let cur = head;
+    while(left.length){
+      let bi = 0;
+      left.forEach((r,i) => { if(Math.abs(r-cur) < Math.abs(left[bi]-cur)) bi = i; });
+      cur = left.splice(bi,1)[0]; add(cur, true);
+    }
+    return path;
+  }
+  // first = requests ahead of the head in the travel direction, second = those behind
+  const first  = up ? asc.filter(r => r >= head)           : asc.filter(r => r <= head).reverse();
+  const second = up ? asc.filter(r => r <  head).reverse() : asc.filter(r => r >  head);
+  const end = up ? max : 0, other = up ? 0 : max;
+  first.forEach(r => add(r, true));
+  if(algo === 'LOOK'){ second.forEach(r => add(r, true)); return path; }
+  if(path[path.length-1].p !== end) add(end, false);
+  if(algo === 'SCAN'){ second.forEach(r => add(r, true)); return path; }
+  if(algo === 'C-SCAN' && second.length){
+    add(other, false, true);
+    [...second].reverse().forEach(r => add(r, true));
+  }
+  return path;
+}
+function diskTotal(path, countJump){
+  let t = 0;
+  for(let i=1;i<path.length;i++){ if(path[i].jump && !countJump) continue; t += Math.abs(path[i].p - path[i-1].p); }
+  return t;
+}
+
+// Returns {seg:[{pid,start,end}], fin:[finish time per process]}
+function cpuSim(P, algo, q){
+  const n = P.length, rem = P.map(p=>p.bt), fin = Array(n).fill(0), seg = [];
+  let t = 0, done = 0;
+  const push = (pid,s,e) => { const l = seg[seg.length-1]; if(l && l.pid===pid && l.end===s) l.end = e; else seg.push({pid,start:s,end:e}); };
+  const nextArrival = () => Math.min(...P.filter((p,i)=>rem[i]>0 && p.at>t).map(p=>p.at));
+  if(algo === 'RR'){
+    const queue = [], added = Array(n).fill(false);
+    const admit = () => P.map((p,i)=>i).filter(i=>!added[i] && P[i].at<=t).sort((a,b)=>P[a].at-P[b].at||a-b).forEach(i=>{added[i]=true; queue.push(i);});
+    admit();
+    while(done < n){
+      if(!queue.length){ const nx = Math.min(...P.filter((p,i)=>!added[i]).map(p=>p.at)); push('Idle',t,nx); t = nx; admit(); continue; }
+      const i = queue.shift(), run = Math.min(q, rem[i]);
+      push(P[i].pid, t, t+run); t += run; rem[i] -= run; admit();
+      if(rem[i] > 0) queue.push(i); else { fin[i] = t; done++; }
+    }
+  } else if(algo === 'SRTF'){
+    while(done < n){
+      const r = P.map((p,i)=>i).filter(i=>rem[i]>0 && P[i].at<=t);
+      if(!r.length){ const nx = nextArrival(); push('Idle',t,nx); t = nx; continue; }
+      r.sort((a,b)=>rem[a]-rem[b]||P[a].at-P[b].at||a-b);
+      const i = r[0]; push(P[i].pid,t,t+1); t++; rem[i]--;
+      if(rem[i] === 0){ fin[i] = t; done++; }
+    }
+  } else {
+    const key = {FCFS:i=>0, SJF:i=>P[i].bt, PRIORITY:i=>P[i].pr}[algo];
+    while(done < n){
+      const r = P.map((p,i)=>i).filter(i=>rem[i]>0 && P[i].at<=t);
+      if(!r.length){ const nx = nextArrival(); push('Idle',t,nx); t = nx; continue; }
+      r.sort((a,b)=>key(a)-key(b)||P[a].at-P[b].at||a-b);
+      const i = r[0]; push(P[i].pid,t,t+P[i].bt); t += P[i].bt; rem[i] = 0; fin[i] = t; done++;
+    }
+  }
+  return {seg, fin};
+}
+// ==ALGO-END==
+
+const $ = id => document.getElementById(id);
+const SAMPLE_PROCS = "P1 0 5 2\nP2 1 3 1\nP3 2 8 4\nP4 3 6 3";
+DISK_ALGOS.forEach(a => $('dalgo').add(new Option(a, a)));
+$('procs').value = SAMPLE_PROCS;
+
+// ---------- player (shared Prev / Next / Play / Reset) ----------
+let V = null, timer = null;
+function stop(){ clearInterval(timer); timer = null; $('play').innerHTML = '&#9654; Play'; }
+function go(d){ if(!V) return; V.i = Math.max(0, Math.min(V.n, V.i + d)); V.draw(); if(V.i === V.n) stop(); }
+$('next').onclick = () => { stop(); go(1); };
+$('prev').onclick = () => { stop(); go(-1); };
+$('reset').onclick = () => { stop(); if(V){ V.i = 0; V.draw(); } };
+$('play').onclick = () => {
+  if(!V) return;
+  if(timer){ stop(); return; }
+  if(V.i >= V.n) V.i = 0;
+  $('play').innerHTML = '&#10074;&#10074; Pause';
+  go(1); if(V.i === V.n) return;
+  timer = setInterval(() => go(1), +$('speed').value);
+};
+$('speed').onchange = () => { if(timer){ clearInterval(timer); timer = setInterval(() => go(1), +$('speed').value); } };
+
+let D = null, C = null;
+function tab(which){
+  stop();
+  $('tD').classList.toggle('on', which==='D'); $('tC').classList.toggle('on', which==='C');
+  $('disk').classList.toggle('hide', which!=='D'); $('cpu').classList.toggle('hide', which!=='C');
+  $('dOut').classList.toggle('hide', which!=='D' || !D); $('cOut').classList.toggle('hide', which!=='C' || !C);
+  V = which==='D' ? D : C;
+  if(V) V.draw(); else $('status').textContent = 'Press Run, then Next or Play.';
+}
+$('tD').onclick = () => tab('D'); $('tC').onclick = () => tab('C');
+
+// ---------- disk ----------
+$('dSample').onclick = () => { $('size').value = 200; $('head').value = 50; $('queue').value = '82, 170, 43, 140, 24, 16, 190'; runDisk(); };
+$('dRun').onclick = runDisk; $('dalgo').onchange = runDisk;
+$('size').oninput = $('head').oninput = $('queue').oninput = $('dir').onchange = $('cj').onchange = () => {};
+
+function runDisk(){
+  const err = $('dErr'); err.textContent = '';
+  const size = +$('size').value, head = +$('head').value, dir = $('dir').value, cj = $('cj').checked;
+  const toks = $('queue').value.split(/[\s,]+/).filter(Boolean), reqs = toks.map(Number);
+  let msg = '';
+  if(!Number.isInteger(size) || size < 2 || size > 100000) msg = 'Disk size must be an integer between 2 and 100000.';
+  else if(!Number.isInteger(head) || head < 0 || head >= size) msg = `Head position must be an integer in 0 to ${size-1}.`;
+  else if(!reqs.length) msg = 'Enter at least one request.';
+  else if(reqs.length > 40) msg = 'Please use at most 40 requests so the graph stays readable.';
+  else { const bad = toks.find((t,i) => !Number.isInteger(reqs[i]) || reqs[i] < 0 || reqs[i] >= size);
+         if(bad !== undefined) msg = `Invalid request "${bad}": every request must be an integer in 0 to ${size-1}.`; }
+  if(msg){ err.textContent = msg; return; }
+
+  const all = DISK_ALGOS.map(a => { const path = diskPath(a, size, head, reqs, dir); return {a, path, total: diskTotal(path, cj)}; });
+  const cur = all.find(x => x.a === $('dalgo').value);
+  D = {n: cur.path.length - 1, i: 0, draw: () => drawDisk(cur, size, head)};
+  $('bars').innerHTML = barChart(all);
+  tab('D');
+}
+function barChart(all){
+  const W = 760, min = Math.min(...all.map(x=>x.total)), max = Math.max(...all.map(x=>x.total), 1);
+  let s = `<svg viewBox="0 0 ${W} ${all.length*34+8}">`;
+  all.forEach((x,k) => {
+    const w = x.total / max * (W - 170), y = 6 + k*34;
+    s += `<text x="0" y="${y+17}">${x.a}</text><rect x="70" y="${y}" width="${Math.max(w,1)}" height="24" rx="3" fill="${x.total===min?'var(--ok)':'var(--ac)'}"/>` +
+         `<text x="${76+w}" y="${y+17}">${x.total}${x.total===min?' (lowest)':''}</text>`;
+  });
+  return s + '</svg>';
+}
+function drawDisk(r, size, head){
+  const path = r.path, i = D.i, max = size - 1, W = 760, m = 30, rowH = 28, H = 56 + path.length * rowH;
+  const X = p => m + p / max * (W - 2*m), Y = k => 44 + k*rowH;
+  let s = `<svg viewBox="0 0 ${W} ${H}">`;
+  const step = Math.max(1, Math.round(max / 10));
+  for(let t = 0; t <= max; t += step) s += `<line x1="${X(t)}" y1="30" x2="${X(t)}" y2="${H-8}" stroke="var(--bd)"/><text class="m" x="${X(t)}" y="22" text-anchor="middle">${t}</text>`;
+  s += `<line x1="${X(head)}" y1="30" x2="${X(head)}" y2="${H-8}" stroke="var(--ok)" stroke-dasharray="3 3"/>`;
+  for(let k = 1; k <= i; k++)
+    s += `<line class="seg ${path[k].jump?'jump':''} ${k===i?'new':''}" pathLength="1" x1="${X(path[k-1].p)}" y1="${Y(k-1)}" x2="${X(path[k].p)}" y2="${Y(k)}"/>`;
+  for(let k = 0; k <= i; k++){
+    const x = X(path[k].p), right = x < W - 60;
+    s += `<circle cx="${x}" cy="${Y(k)}" r="${k===i?7:4}" fill="${path[k].s?'var(--ac)':'var(--mut)'}"/>` +
+         `<text x="${right?x+10:x-10}" y="${Y(k)+4}" text-anchor="${right?'start':'end'}">${path[k].p}</text>`;
+  }
+  $('graph').innerHTML = s + '</svg>';
+  const served = path.filter(x => x.s).map(x => x.p);
+  const sofar = diskTotal(path.slice(0, i+1), $('cj').checked);
+  $('dInfo').innerHTML = `Service sequence: <b>${head} &rarr; ${served.join(' &rarr; ')}</b><br>Total head movement: <b>${r.total}</b> cylinders (${r.a}). Blue dots are served requests; grey dots are sweep ends or wrap-arounds.`;
+  $('status').innerHTML = `Step <b>${i}/${D.n}</b> - head at <b>${path[i].p}</b> - movement so far <b>${sofar}</b>`;
+}
+
+// ---------- cpu ----------
+$('cSample').onclick = () => { $('procs').value = SAMPLE_PROCS; $('quantum').value = 2; runCPU(); };
+$('cRun').onclick = runCPU; $('calgo').onchange = runCPU;
+
+function runCPU(){
+  const err = $('cErr'); err.textContent = '';
+  const P = [], ids = new Set(), lines = $('procs').value.split('\n').map(l=>l.trim()).filter(Boolean);
+  const algo = $('calgo').value, q = +$('quantum').value;
+  let msg = '';
+  for(const l of lines){
+    const f = l.split(/[\s,]+/), at = +f[1], bt = +f[2], pr = f[3] === undefined ? 0 : +f[3];
+    if(f.length < 3 || !Number.isInteger(at) || !Number.isInteger(bt) || !Number.isInteger(pr) || at < 0 || bt < 1){
+      msg = `Bad line "${l}". Use: ID arrival(>=0) burst(>=1) priority, all integers.`; break; }
+    if(ids.has(f[0])){ msg = `Duplicate process ID "${f[0]}".`; break; }
+    ids.add(f[0]); P.push({pid: f[0], at, bt, pr});
+  }
+  if(!msg && !P.length) msg = 'Enter at least one process.';
+  if(!msg && P.length > 20) msg = 'Please use at most 20 processes.';
+  if(!msg && algo === 'RR' && (!Number.isInteger(q) || q < 1)) msg = 'Time quantum must be an integer of at least 1.';
+  if(msg){ err.textContent = msg; return; }
+
+  const {seg, fin} = cpuSim(P, algo, q);
+  const rows = P.map((p,k) => { const tat = fin[k] - p.at; return {...p, ct: fin[k], tat, wt: tat - p.bt}; });
+  const avg = f => (rows.reduce((a,r)=>a+r[f],0) / rows.length).toFixed(2);
+  $('metrics').innerHTML = `<table><tr><th>Process</th><th>Arrival</th><th>Burst</th><th>Priority</th><th>Completion</th><th>Turnaround</th><th>Waiting</th></tr>` +
+    rows.map(r => `<tr><td>${r.pid}</td><td>${r.at}</td><td>${r.bt}</td><td>${r.pr}</td><td>${r.ct}</td><td>${r.tat}</td><td>${r.wt}</td></tr>`).join('') +
+    `<tr><th colspan="5">Average</th><th>${avg('tat')}</th><th>${avg('wt')}</th></tr></table>`;
+  C = {n: seg.length, i: 0, draw: () => drawGantt(seg, P)};
+  tab('C');
+}
+function drawGantt(seg, P){
+  const i = C.i, T = seg[seg.length-1].end, W = 760, m = 20, X = t => m + t / T * (W - 2*m);
+  const hue = pid => { const k = P.findIndex(p => p.pid === pid); return k < 0 ? 'var(--bd)' : `hsl(${(k*67+210)%360} 60% 55%)`; };
+  let s = `<svg viewBox="0 0 ${W} 90">`;
+  for(let k = 0; k < i; k++){
+    const g = seg[k], x = X(g.start), w = X(g.end) - x;
+    s += `<rect class="${k===i-1?'new':''}" x="${x}" y="20" width="${w}" height="40" fill="${hue(g.pid)}" stroke="var(--bg)"/>` +
+         (w > 22 ? `<text x="${x+w/2}" y="45" text-anchor="middle" style="fill:#fff;font-weight:600">${g.pid}</text>` : '') +
+         `<text class="m" x="${x}" y="76" text-anchor="middle">${g.start}</text>`;
+    if(k === i-1) s += `<text class="m" x="${X(g.end)}" y="76" text-anchor="middle">${g.end}</text>`;
+  }
+  $('gantt').innerHTML = s + '</svg>';
+  $('status').innerHTML = i === 0 ? `Step <b>0/${C.n}</b> - nothing scheduled yet`
+    : `Step <b>${i}/${C.n}</b> - ${seg[i-1].pid} runs from <b>${seg[i-1].start}</b> to <b>${seg[i-1].end}</b>`;
+}
+
+runDisk();
+</script>
+</body>
+</html>
